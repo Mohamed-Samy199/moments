@@ -11,6 +11,7 @@ import authRouter from './modules/auth/auth.routes.js';
 import eventsRouter from './modules/events/events.routes.js';
 import invitationsRouter from './modules/invitations/invitations.routes.js';
 import mediaRouter from './modules/media/media.routes.js';
+import publicInvitationRouter from './modules/public/public-invitation.page.js';
 
 const app = express();
 const allowedOrigins = new Set(env.CLIENT_URLS);
@@ -42,6 +43,7 @@ app.use('/api', invitationsRouter);
 app.use('/api', mediaRouter);
 app.use('/api/events', eventsRouter);
 
+app.use(publicInvitationRouter);
 app.use(notFound);
 app.use(errorHandler);
 
