@@ -21,3 +21,8 @@ export const deleteEventMedia = asyncHandler(async (req, res) => {
   const result = await mediaService.deleteEventMedia(req.auth.userId, req.params.mediaId);
   return ApiResponse.ok(res, 'Media deleted successfully.', result);
 });
+
+export const getMediaDownloadUrl = asyncHandler(async (req, res) => {
+  const result = await mediaService.getMediaDownloadUrl(req.auth.userId, req.params.mediaId);
+  return ApiResponse.ok(res, 'Media download URL fetched successfully.', result);
+});

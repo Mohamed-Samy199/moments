@@ -36,6 +36,7 @@ app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(morgan(env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 
+app.get('/api/health', (req, res) => res.json({ success: true, data: { status: 'ok' } }));
 app.use('/api/auth', authRouter);
 app.use('/api', invitationsRouter);
 app.use('/api', mediaRouter);

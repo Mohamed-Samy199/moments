@@ -32,3 +32,6 @@ export const publicSlugParamsSchema = Joi.object({
 export const ensureInvitationSchema = Joi.object({
   templateId: Joi.string().valid(...EVENT_TEMPLATE_IDS),
 });
+
+export const invitationQuerySchema = Joi.object({ eventId: objectIdSchema('Event ID') });
+export const createInvitationSchema = Joi.object({ eventId: objectIdSchema('Event ID'), ownerId: Joi.string().optional(), templateId: Joi.string().valid(...EVENT_TEMPLATE_IDS) });

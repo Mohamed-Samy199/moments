@@ -7,6 +7,8 @@ import {
   eventIdParamsSchema,
   mediaIdParamsSchema,
   uploadMediaSchema,
+  mediaQuerySchema,
+  uploadMediaBodySchema,
 } from './media.validation.js';
 
 const router = Router();
@@ -31,5 +33,12 @@ router.delete(
   validate(mediaIdParamsSchema, 'params'),
   mediaController.deleteEventMedia,
 );
+
+// Flutter contract aliases
+const fromQuery = (req, res, next) => { req.params.eventId = req.query.eventId; next(); };
+const fromBody = (req, res, next) => { req.params.eventId = req.body.eventId; next(); };
+router.get('/media', protect, validate(mediaQuerySchema, 'query'), fromQuery, mediaController.listEventMedia);
+router.post('/media', protect, uploadGalleryFile, validate(uploadMediaBodySchema), fromBody, mediaController.uploadEventMedia);
+router.get('/media/:mediaId/url', protect, validate(mediaIdParamsSchema, 'params'), mediaController.getMediaDownloadUrl);
 
 export default router;

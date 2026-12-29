@@ -22,6 +22,8 @@ export const changePassword = asyncHandler(async (req, res) => {
   return ApiResponse.ok(res, 'Password changed successfully.', result);
 });
 
+export const logout = asyncHandler(async (req, res) => ApiResponse.ok(res, 'Signed out successfully.'));
+
 export const forgotPassword = asyncHandler(async (req, res) => {
   const result = await authService.forgotPassword(req.body.email);
   return ApiResponse.ok(res, result.message);

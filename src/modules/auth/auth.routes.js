@@ -20,6 +20,7 @@ const router = Router();
 // Public
 router.post('/register', authLimiter, validate(registerSchema), authController.register);
 router.post('/login', authLimiter, validate(loginSchema), authController.login);
+router.post('/password-reset', forgotPasswordLimiter, validate(forgotPasswordSchema), authController.forgotPassword);
 router.post(
   '/forgot-password',
   forgotPasswordLimiter,
@@ -36,6 +37,7 @@ router.post(
 
 // Protected
 router.get('/me', protect, authController.getMe);
+router.post('/logout', protect, authController.logout);
 router.patch(
   '/change-password',
   protect,
