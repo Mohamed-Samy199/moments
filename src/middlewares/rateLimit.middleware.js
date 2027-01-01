@@ -23,3 +23,11 @@ export const forgotPasswordLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   limit: 5,
 });
+
+// Public guest RSVP submissions are unauthenticated, so cap them per IP.
+// The limit stays generous enough for guests sharing one venue network.
+export const rsvpLimiter = rateLimit({
+  ...standardOptions,
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+});

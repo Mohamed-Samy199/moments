@@ -3,12 +3,14 @@ import { isCloudinaryConfigured } from '../../config/cloudinary.js';
 import { Event } from '../../models/Event.model.js';
 import { Invitation } from '../../models/Invitation.model.js';
 import { Media } from '../../models/Media.model.js';
+import { Rsvp } from '../../models/Rsvp.model.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { deleteCloudinaryAsset, uploadBufferToCloudinary } from '../../utils/cloudinary.js';
 
 const eventRepository = new DatabaseRepository(Event);
 const invitationRepository = new DatabaseRepository(Invitation);
 const mediaRepository = new DatabaseRepository(Media);
+const rsvpRepository = new DatabaseRepository(Rsvp);
 const OPTIONAL_TEXT_FIELDS = [
   'customEventType',
   'description',
@@ -286,6 +288,7 @@ export const deleteEvent = async (ownerId, eventId) => {
     await mediaRepository.deleteMany({ eventId, ownerId });
   }
 
+  const deletedRsvps = await rsvpRepository.deleteMany({ eventId, ownerId });
   const deletedInvitation = await invitationRepository.findOneAndDelete({ eventId, ownerId });
   const deletedEvent = await eventRepository.findOneAndDelete({
     _id: eventId,
@@ -298,5 +301,6 @@ export const deleteEvent = async (ownerId, eventId) => {
     deletedCoverImage: Boolean(event.coverImagePublicId),
     deletedInvitation: Boolean(deletedInvitation),
     deletedMediaCount: mediaItems.length,
+    deletedRsvpCount: deletedRsvps.deletedCount ?? 0,
   };
 };

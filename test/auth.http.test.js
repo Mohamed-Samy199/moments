@@ -42,3 +42,15 @@ test('reset-password rejects a missing confirmation before accessing the databas
   assert.equal(response.status, 400);
   assert.equal((await response.json()).success, false);
 });
+
+test('profile update and account deletion reject a missing bearer token', async () => {
+  for (const method of ['PATCH', 'DELETE']) {
+    const response = await fetch(`${baseUrl}/api/auth/me`, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ displayName: 'Ahmed', password: 'secret123' }),
+    });
+    assert.equal(response.status, 401);
+    assert.equal((await response.json()).success, false);
+  }
+});

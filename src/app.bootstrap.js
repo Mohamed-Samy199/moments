@@ -18,12 +18,21 @@ const allowedOrigins = new Set(env.CLIENT_URLS);
 
 app.disable('x-powered-by');
 app.use(helmet());
-app.use(cors({
-  credentials: true,
-  origin(origin, callback) {
-    if (!origin || allowedOrigins.has(origin)) return callback(null, true);
-    return callback(new ApiError(403, 'Request origin is not allowed.'));
-  },
+// Same-origin requests are allowed in addition to CLIENT_URLS so the public
+// invitation page served by this API can post its RSVP form back to it.
+// Auth uses Bearer tokens rather than cookies, so this opens no CSRF hole.
+app.use(cors((req, callback) => {
+  const origin = req.headers.origin;
+  let allowed = !origin || allowedOrigins.has(origin);
+  if (!allowed) {
+    try {
+      allowed = new URL(origin).host === req.headers.host;
+    } catch {
+      allowed = false;
+    }
+  }
+  if (!allowed) return callback(new ApiError(403, 'Request origin is not allowed.'));
+  return callback(null, { credentials: true, origin: true });
 }));
 app.use(compression());
 app.use(rateLimit({

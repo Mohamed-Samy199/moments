@@ -132,6 +132,8 @@
 - `POST /api/auth/reset-password/:token` يقبل `{ "password": "...", "confirmPassword": "..." }`. رمز الاستعادة صالح لمرة واحدة لمدة 15 دقيقة.
 - شاشة Flutter الحالية لا تتضمن صفحة إدخال رمز reset وإكمال التعيين؛ يلزم إضافتها إذا أردتم تدفق الاستعادة من التطبيق.
 - التسجيل العام لا ينشئ Admin. مسار تغيير الدور خاص بمدير موجود، ولا يستطيع المدير تغيير دوره بنفسه.
+- `PATCH /api/auth/me` يقبل `{ "displayName": "..." }` فقط ويرجع `data.user` المحدث. البريد هو معرّف تسجيل الدخول ولا يتغير من هذا المسار.
+- `DELETE /api/auth/me` يقبل `{ "password": "..." }` للتأكيد (محدود المعدل مثل باقي فحوص كلمات المرور؛ كلمة خاطئة ترجع `401` ولا تحذف شيئًا). عند النجاح يحذف الخادم حساب المستخدم وكل مناسباته ودعواته ووسائطه وردود RSVP التابعة له، ويحاول حذف ملفات Cloudinary (الأغلفة والوسائط) بأفضل جهد ممكن دون أن يمنع فشل التخزين إتمام الحذف. الاستجابة داخل `data`: `deleted`, `deletedEvents`, `deletedInvitations`, `deletedMedia`, `deletedRsvps`, و`cloudinary: { attempted, failed }`. بعدها يصبح التوكن الحالي غير صالح لأن الحساب لم يعد موجودًا؛ امسح الجلسة محليًا في Flutter.
 
 ## Events API
 
@@ -206,6 +208,8 @@ Body: multipart/form-data, file field = coverImage
 | `PATCH` | `/api/invitations/:invitationId/publish` | نشر الدعوة |
 | `PATCH` | `/api/invitations/:invitationId/unpublish` | إلغاء نشرها |
 | `GET` | `/api/public/invitations/:publicSlug` | جلب دعوة منشورة للزوار |
+| `POST` | `/api/public/invitations/:publicSlug/rsvps` | تسجيل رد ضيف (RSVP) على دعوة منشورة |
+| `GET` | `/api/events/:eventId/rsvps` | جلب ردود ضيوف المناسبة للمالك مع ملخص |
 
 `PUT` يقبل Body اختياريًا مثل `{ "templateId": "elegant_romantic" }`. عند عدم إرسال القالب، ينسخ الخادم `Event.templateId`. ينشئ دعوة واحدة لكل Event بحالة `isPublished=false` و`publicSlug` عشوائي ينشئه الخادم. خذ `publicSlug` من `data.invitation.publicSlug` ولا تولده في Flutter. الطلب يرجع `201` عند الإنشاء أو `200` إذا كانت الدعوة موجودة.
 
@@ -217,7 +221,25 @@ Body: multipart/form-data, file field = coverImage
 https://moments.app/invitation/<publicSlug>
 ```
 
-الصفحة تستخرج الـslug ثم تطلب `GET /api/public/invitations/:publicSlug`. المسار العام يرجع `data.invitation` و`data.event`، ولا يعرض دعوة غير منشورة. لا يرسل هذا الـendpoint HTML أو صفحة الويب؛ يعيد بيانات JSON فقط. يلزم وجود route/page في الواجهة لفتح الرابط العام.
+الصفحة تستخرج الـslug ثم تطلب `GET /api/public/invitations/:publicSlug`. المسار العام يرجع `data.invitation` و`data.event`، ولا يعرض دعوة غير منشورة؛ يعيد بيانات JSON فقط. توجد أيضًا صفحة HTML جاهزة على نفس الخادم في `GET /i/:publicSlug` تعرض الدعوة المنشورة مع نموذج تأكيد حضور.
+
+### ردود الضيوف (RSVP)
+
+`POST /api/public/invitations/:publicSlug/rsvps` عام من دون تسجيل دخول (محدود المعدل لكل IP) ويعمل فقط مع دعوة منشورة؛ غير المنشورة أو غير الموجودة ترجع `404`. يقبل JSON:
+
+```json
+{
+  "guestName": "Ahmed",
+  "status": "attending",
+  "guestsCount": 2,
+  "phone": "+201012345678",
+  "message": "Mabrook!"
+}
+```
+
+`guestName` مطلوب (حتى 100 حرف). `status` اختياري: `attending` (الافتراضي) أو `maybe` أو `declined`. `guestsCount` اختياري من 1 إلى 20 (الافتراضي 1، ويُحفظ 1 عند `declined`). `phone` و`message` اختياريان. النجاح يرجع `201` مع `data.rsvp` من دون `ownerId`. نموذج صفحة `/i/:publicSlug` يرسل نفس المسار بصيغة form ويتلقى صفحة شكر HTML بدل JSON.
+
+`GET /api/events/:eventId/rsvps` للمالك فقط ويرجع `data.rsvps` من الأحدث إلى الأقدم (حقولها: `id`, `invitationId`, `eventId`, `ownerId`, `guestName`, `status`, `guestsCount`, `phone`, `message`, `createdAt`, `updatedAt`) مع `data.summary`: ‏`total`, `attending`, `declined`, `maybe`, و`attendingGuests` (مجموع `guestsCount` للحاضرين فقط). حذف الدعوة أو المناسبة أو الحساب يحذف ردود RSVP التابعة.
 
 ## Media / Gallery API
 
@@ -243,6 +265,10 @@ mediaType: image أو video (اختياري، ويجب أن يطابق MIME إذ
 حد المعرض 10 عناصر لكل مناسبة، والـbackend يحجز المساحة ذريًا حتى لا تتجاوز الطلبات المتزامنة الحد. القائمة ترجع `data.media`, `data.count`, و`data.maxItems`؛ لا تحتاج pagination بسبب الحد الأقصى. كل عنصر يرجع حقول Flutter `MediaItem`: `id`, `eventId`, `ownerId`, `storagePath`, `mediaType`, `originalFileName`, `uploadedAt`, `fileSize`, و`downloadUrl`. `fileSize` بالبايت. `storagePath` هو Cloudinary public ID وليس مسار جهاز؛ استخدم `downloadUrl` للعرض، ولا تستدعِ endpoint مستقلًا للحصول على رابط.
 
 الواجهة الحالية ترفع الصور فقط، بينما backend جاهز للصور والفيديو. مكوّن المعرض الحالي يعرض الملفات كصور؛ يلزم إضافة اختيار/عرض فيديو قبل تفعيل رفع الفيديو في Flutter.
+
+## Packages
+
+لا يوجد أي backend للباقات أو الفوترة حاليًا: لا endpoints ولا models ولا تكامل دفع أو اشتراكات في هذا المستودع. أي شاشة Packages في Flutter ليس لها مقابل خادمي بعد، وبناؤها يحتاج قرار منتج أولًا (مزود الدفع، حدود الباقات، وكيف تُفرض الحدود على Events/Media) قبل كتابة الكود.
 
 ## ما الذي يجب أن يغيّره مطور Flutter؟
 

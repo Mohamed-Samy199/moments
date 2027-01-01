@@ -1,14 +1,24 @@
 import { createHash, randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { env } from '../../config/env.config.js';
+import { isCloudinaryConfigured } from '../../config/cloudinary.js';
 import { DatabaseRepository } from '../../db/database.repository.js';
+import { Event } from '../../models/Event.model.js';
+import { Invitation } from '../../models/Invitation.model.js';
+import { Media } from '../../models/Media.model.js';
+import { Rsvp } from '../../models/Rsvp.model.js';
 import { User } from '../../models/User.model.js';
 import { USER_ROLES } from '../../utils/common/index.js';
 import { ApiError } from '../../utils/ApiError.js';
+import { deleteCloudinaryAsset } from '../../utils/cloudinary.js';
 import { createAccessToken } from '../../utils/jwt.js';
 import { sendEmail } from '../../utils/mailer.js';
 
 const userRepository = new DatabaseRepository(User);
+const eventRepository = new DatabaseRepository(Event);
+const invitationRepository = new DatabaseRepository(Invitation);
+const mediaRepository = new DatabaseRepository(Media);
+const rsvpRepository = new DatabaseRepository(Rsvp);
 const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
 const GENERIC_RESET_MESSAGE = 'If an account with that email exists, a password reset link will be sent.';
 
@@ -75,6 +85,80 @@ export const getMe = async (userId) => {
   const user = await userRepository.findById(userId);
   if (!user || !user.isActive) throw ApiError.notFound('Account not found.');
   return user.toSafeObject();
+};
+
+export const updateProfile = async (userId, { displayName }) => {
+  const user = await userRepository.findOneAndUpdate(
+    { _id: userId, isActive: true },
+    { $set: { displayName: displayName.trim() } },
+  );
+  if (!user) throw ApiError.notFound('Account not found.');
+  return user.toSafeObject();
+};
+
+// Account deletion must not be blocked by a storage outage, so Cloudinary
+// cleanup is best-effort: failures are logged and counted, never thrown.
+async function deleteCloudinaryAssetsBestEffort(assets) {
+  if (assets.length === 0 || !isCloudinaryConfigured) {
+    return { attempted: 0, failed: 0 };
+  }
+  const results = await Promise.allSettled(assets.map(async ({ publicId, resourceType }) => {
+    const result = await deleteCloudinaryAsset(publicId, resourceType);
+    if (!['ok', 'not found'].includes(result?.result)) {
+      throw new Error('Cloudinary asset deletion was not confirmed.');
+    }
+  }));
+  const failed = results.filter((result) => result.status === 'rejected').length;
+  if (failed > 0) {
+    console.error(`[auth] ${failed} Cloudinary asset(s) could not be removed during account deletion.`);
+  }
+  return { attempted: assets.length, failed };
+}
+
+export const deleteAccount = async (userId, { password }) => {
+  const user = await userRepository.findById(userId, { select: '+password' });
+  if (!user || !user.isActive) throw ApiError.notFound('Account not found.');
+  if (!(await user.comparePassword(password))) {
+    throw ApiError.unauthorized('The password is incorrect.');
+  }
+
+  const ownerId = user._id;
+  const [events, mediaItems] = await Promise.all([
+    eventRepository.findMany({ ownerId }),
+    mediaRepository.findMany({ ownerId }, { select: '+cloudinaryPublicId' }),
+  ]);
+  const cloudinaryAssets = [
+    ...events
+      .filter((event) => event.coverImagePublicId)
+      .map((event) => ({ publicId: event.coverImagePublicId, resourceType: 'image' })),
+    ...mediaItems.map((item) => ({
+      publicId: item.cloudinaryPublicId,
+      resourceType: item.mediaType === 'video' ? 'video' : 'image',
+    })),
+  ].filter((asset, index, assets) => (
+    assets.findIndex((other) => (
+      other.publicId === asset.publicId && other.resourceType === asset.resourceType
+    )) === index
+  ));
+  const cloudinary = await deleteCloudinaryAssetsBestEffort(cloudinaryAssets);
+
+  // Children first, account last. There is no transaction (the deployment
+  // may be a standalone MongoDB), so a failure midway leaves the account in
+  // place and the request can simply be retried.
+  const deletedRsvps = await rsvpRepository.deleteMany({ ownerId });
+  const deletedMedia = await mediaRepository.deleteMany({ ownerId });
+  const deletedInvitations = await invitationRepository.deleteMany({ ownerId });
+  const deletedEvents = await eventRepository.deleteMany({ ownerId });
+  await userRepository.findOneAndDelete({ _id: ownerId });
+
+  return {
+    deleted: true,
+    deletedEvents: deletedEvents.deletedCount ?? 0,
+    deletedInvitations: deletedInvitations.deletedCount ?? 0,
+    deletedMedia: deletedMedia.deletedCount ?? 0,
+    deletedRsvps: deletedRsvps.deletedCount ?? 0,
+    cloudinary,
+  };
 };
 
 export const changePassword = async (userId, { currentPassword, newPassword }) => {

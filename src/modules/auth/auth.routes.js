@@ -7,11 +7,13 @@ import { authLimiter, forgotPasswordLimiter } from '../../middlewares/rateLimit.
 import {
   changePasswordSchema,
   changeRoleSchema,
+  deleteAccountSchema,
   forgotPasswordSchema,
   loginSchema,
   registerSchema,
   resetPasswordParamsSchema,
   resetPasswordSchema,
+  updateProfileSchema,
   userIdParamsSchema,
 } from './auth.validation.js';
 
@@ -37,6 +39,15 @@ router.post(
 
 // Protected
 router.get('/me', protect, authController.getMe);
+router.patch('/me', protect, validate(updateProfileSchema), authController.updateProfile);
+// Password confirmation is rate-limited like the other credential checks.
+router.delete(
+  '/me',
+  protect,
+  authLimiter,
+  validate(deleteAccountSchema),
+  authController.deleteAccount,
+);
 router.post('/logout', protect, authController.logout);
 router.patch(
   '/change-password',

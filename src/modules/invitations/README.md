@@ -7,3 +7,5 @@
 المسارات الأساسية هي `GET/PUT/DELETE /api/events/:eventId/invitation` و`PATCH /api/invitations/:invitationId/publish` و`PATCH /api/invitations/:invitationId/unpublish`. هناك أيضًا `GET /api/public/invitations/:publicSlug` لجلب الدعوة المنشورة المناسبة لصفحة عامة. الحقول المسترجعة تطابق Flutter: `id`, `eventId`, `ownerId`, `publicSlug`, `isPublished`, `templateId`, `createdAt`, و`updatedAt`.
 
 يُنسخ `templateId` إلى الدعوة عند إنشائها. تحديث قالب المناسبة لاحقًا لا يغير snapshot الموجود في Invitation تلقائيًا، كما يحدث في مستودع Firebase الحالي؛ موديل Event يظل مصدر القالب الذي تعرضه شاشة تفاصيل المناسبة. نشر الدعوة يحدّث `isPublished` فقط ولا يغيّر `Event.status`. حذف المناسبة من Events API يزيل الدعوة المرتبطة بها.
+
+ردود الضيوف (RSVP) في نفس الوحدة: `POST /api/public/invitations/:publicSlug/rsvps` عام ومحدود المعدل ويعمل مع الدعوات المنشورة فقط، و`GET /api/events/:eventId/rsvps` يعيد للمالك الردود مع ملخص الحضور. نموذج التأكيد يظهر في صفحة الدعوة العامة `GET /i/:publicSlug` ويرسل إلى نفس مسار POST بصيغة HTML form. حذف الدعوة يحذف ردودها.

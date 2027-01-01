@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import * as invitationsController from './invitations.controller.js';
 import { protect } from '../../middlewares/auth.middleware.js';
+import { rsvpLimiter } from '../../middlewares/rateLimit.middleware.js';
 import validate from '../../middlewares/validate.middleware.js';
 import {
   ensureInvitationSchema,
@@ -9,6 +10,7 @@ import {
   publicSlugParamsSchema,
   invitationQuerySchema,
   createInvitationSchema,
+  createRsvpSchema,
 } from './invitations.validation.js';
 
 const router = Router();
@@ -48,6 +50,19 @@ router.get(
   '/public/invitations/:publicSlug',
   validate(publicSlugParamsSchema, 'params'),
   invitationsController.getPublishedInvitationBySlug,
+);
+router.post(
+  '/public/invitations/:publicSlug/rsvps',
+  rsvpLimiter,
+  validate(publicSlugParamsSchema, 'params'),
+  validate(createRsvpSchema),
+  invitationsController.createPublicRsvp,
+);
+router.get(
+  '/events/:eventId/rsvps',
+  protect,
+  validate(eventIdParamsSchema, 'params'),
+  invitationsController.listRsvpsForEvent,
 );
 
 // Flutter contract aliases (BACKEND_API_DOCUMENTATION.txt)
