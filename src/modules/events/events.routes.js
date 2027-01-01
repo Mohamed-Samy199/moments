@@ -23,6 +23,7 @@ router.post(
   eventsController.uploadEventCover,
 );
 router.get('/:eventId', validate(eventIdParamsSchema, 'params'), eventsController.getEventById);
+router.put('/:eventId', validate(eventIdParamsSchema, 'params'), validate(updateEventSchema), eventsController.updateEvent);
 router.patch(
   '/:eventId',
   validate(eventIdParamsSchema, 'params'),

@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import {
   changePasswordSchema,
   changeRoleSchema,
+  deleteAccountSchema,
   forgotPasswordSchema,
   loginSchema,
   registerSchema,
   resetPasswordParamsSchema,
   resetPasswordSchema,
+  updateProfileSchema,
   userIdParamsSchema,
 } from '../src/modules/auth/auth.validation.js';
 
@@ -92,4 +94,19 @@ test('passwords exceeding bcrypt byte limit are rejected', () => {
     password: '😀'.repeat(19),
   });
   assert.ok(error);
+});
+
+test('update-profile requires a non-empty display name and trims it', () => {
+  const { error, value } = updateProfileSchema.validate({ displayName: '  Ahmed  ' });
+  assert.equal(error, undefined);
+  assert.equal(value.displayName, 'Ahmed');
+  assert.ok(updateProfileSchema.validate({}).error);
+  assert.ok(updateProfileSchema.validate({ displayName: ' ' }).error);
+  assert.ok(updateProfileSchema.validate({ displayName: 'x'.repeat(101) }).error);
+});
+
+test('delete-account requires the current password', () => {
+  assert.equal(deleteAccountSchema.validate({ password: 'secret123' }).error, undefined);
+  assert.ok(deleteAccountSchema.validate({}).error);
+  assert.ok(deleteAccountSchema.validate({ password: '' }).error);
 });

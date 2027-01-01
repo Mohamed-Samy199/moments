@@ -199,3 +199,9 @@ export const deleteEventMedia = async (ownerId, mediaId) => {
     deleted: true,
   };
 };
+
+export const getMediaDownloadUrl = async (ownerId, mediaId) => {
+  const media = await mediaRepository.findOne({ _id: mediaId, ownerId });
+  if (!media) throw ApiError.notFound('Media item not found.');
+  return { downloadUrl: media.downloadUrl || null };
+};

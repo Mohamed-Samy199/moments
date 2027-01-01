@@ -2,11 +2,13 @@ import { randomBytes } from 'node:crypto';
 import { DatabaseRepository } from '../../db/database.repository.js';
 import { Event } from '../../models/Event.model.js';
 import { Invitation } from '../../models/Invitation.model.js';
+import { Rsvp } from '../../models/Rsvp.model.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { DEFAULT_EVENT_TEMPLATE_ID } from '../../utils/common/index.js';
 
 const eventRepository = new DatabaseRepository(Event);
 const invitationRepository = new DatabaseRepository(Invitation);
+const rsvpRepository = new DatabaseRepository(Rsvp);
 const PUBLIC_EVENT_FIELDS = [
   'id',
   'title',
@@ -89,7 +91,15 @@ export const unpublishInvitation = (ownerId, invitationId) => (
 export const deleteInvitationForEvent = async (ownerId, eventId) => {
   await findOwnedEvent(ownerId, eventId);
   const deleted = await invitationRepository.findOneAndDelete({ eventId, ownerId });
-  return { eventId, deleted: Boolean(deleted) };
+  let deletedRsvpCount = 0;
+  if (deleted) {
+    const deletedRsvps = await rsvpRepository.deleteMany({
+      invitationId: deleted._id,
+      ownerId,
+    });
+    deletedRsvpCount = deletedRsvps.deletedCount ?? 0;
+  }
+  return { eventId, deleted: Boolean(deleted), deletedRsvpCount };
 };
 
 export const getPublishedInvitationBySlug = async (publicSlug) => {
@@ -109,4 +119,50 @@ export const getPublishedInvitationBySlug = async (publicSlug) => {
   delete invitationData.ownerId;
 
   return { invitation: invitationData, event: publicEvent };
+};
+
+export const createPublicRsvp = async (publicSlug, input) => {
+  const invitation = await invitationRepository.findOne({ publicSlug, isPublished: true });
+  if (!invitation) throw ApiError.notFound('Published invitation not found.');
+
+  const event = await eventRepository.findById(invitation.eventId);
+  if (!event) throw ApiError.notFound('Published invitation not found.');
+
+  const rsvp = await rsvpRepository.create({
+    invitationId: invitation._id,
+    eventId: invitation.eventId,
+    ownerId: invitation.ownerId,
+    guestName: input.guestName.trim(),
+    status: input.status,
+    // A declined guest brings nobody; keep the stored count unambiguous.
+    guestsCount: input.status === 'declined' ? 1 : input.guestsCount,
+    phone: input.phone?.trim() || null,
+    message: input.message?.trim() || null,
+  });
+
+  const rsvpData = rsvp.toJSON();
+  delete rsvpData.ownerId;
+  return rsvpData;
+};
+
+export const listRsvpsForEvent = async (ownerId, eventId) => {
+  await findOwnedEvent(ownerId, eventId);
+  const rsvps = await rsvpRepository.findMany(
+    { eventId, ownerId },
+    { sort: { createdAt: -1, _id: -1 } },
+  );
+
+  const summary = {
+    total: rsvps.length,
+    attending: 0,
+    declined: 0,
+    maybe: 0,
+    attendingGuests: 0,
+  };
+  for (const rsvp of rsvps) {
+    summary[rsvp.status] += 1;
+    if (rsvp.status === 'attending') summary.attendingGuests += rsvp.guestsCount;
+  }
+
+  return { rsvps: rsvps.map((rsvp) => rsvp.toJSON()), summary };
 };

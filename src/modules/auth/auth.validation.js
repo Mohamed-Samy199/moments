@@ -26,13 +26,25 @@ const emailSchema = Joi.string()
     'any.required': 'Email is required.',
   });
 
+const displayNameSchema = Joi.string().trim().min(1).max(100).required().messages({
+  'string.empty': 'Display name is required.',
+  'any.required': 'Display name is required.',
+  'string.max': 'Display name is too long.',
+});
+
 export const registerSchema = Joi.object({
-  displayName: Joi.string().trim().min(1).max(100).required().messages({
-    'string.empty': 'Display name is required.',
-    'any.required': 'Display name is required.',
-    'string.max': 'Display name is too long.',
-  }),
+  displayName: displayNameSchema,
   email: emailSchema.required(),
+  password: passwordSchema.required(),
+});
+
+// Profile editing currently covers the display name only; the email address
+// is the sign-in identifier and is not changeable through this endpoint.
+export const updateProfileSchema = Joi.object({
+  displayName: displayNameSchema,
+});
+
+export const deleteAccountSchema = Joi.object({
   password: passwordSchema.required(),
 });
 

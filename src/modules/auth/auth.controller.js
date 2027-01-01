@@ -17,10 +17,22 @@ export const getMe = asyncHandler(async (req, res) => {
   return ApiResponse.ok(res, 'Profile fetched successfully.', { user });
 });
 
+export const updateProfile = asyncHandler(async (req, res) => {
+  const user = await authService.updateProfile(req.auth.userId, req.body);
+  return ApiResponse.ok(res, 'Profile updated successfully.', { user });
+});
+
+export const deleteAccount = asyncHandler(async (req, res) => {
+  const result = await authService.deleteAccount(req.auth.userId, req.body);
+  return ApiResponse.ok(res, 'Account deleted successfully.', result);
+});
+
 export const changePassword = asyncHandler(async (req, res) => {
   const result = await authService.changePassword(req.auth.userId, req.body);
   return ApiResponse.ok(res, 'Password changed successfully.', result);
 });
+
+export const logout = asyncHandler(async (req, res) => ApiResponse.ok(res, 'Signed out successfully.'));
 
 export const forgotPassword = asyncHandler(async (req, res) => {
   const result = await authService.forgotPassword(req.body.email);
